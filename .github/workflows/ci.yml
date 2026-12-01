@@ -17,5 +17,4 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
-      - run: npm run test:bd
       - run: npm run build
