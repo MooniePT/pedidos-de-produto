@@ -16,12 +16,52 @@ import { editable, produtos, validateRequest, type RequestInput } from '../../do
 import { ColecaoPedidos } from '../../model/ColecaoPedidos';
 import { useApp } from '../../state';
 
+const MAX_TITLE_LENGTH = 100;
+
+//Metodo extraido
+function SimilarRequests({ matches }: { matches: ReturnType<ColecaoPedidos['findSemelhantes']> }) {
+  if (matches.length === 0) return null;
+
+  return (
+    <section className="notice similar-live" aria-label="Pedidos semelhantes" aria-live="polite">
+      <h2>
+        Encontrámos {matches.length}{' '}
+        {matches.length === 1 ? 'pedido semelhante' : 'pedidos semelhantes'}
+      </h2>
+
+      <p>
+        Se algum corresponder à sua necessidade, consulte-o e vote nele. Assim evita pedidos
+        duplicados.
+      </p>
+
+      {matches.map((pedido) => (
+        <article className="similar-request" key={pedido.id}>
+          <div>
+            <h3>
+              {pedido.code} · {pedido.title}
+            </h3>
+            <p>
+              <Badge status={pedido.status} /> {pedido.voteOffset + pedido.votes.length} votos ·{' '}
+              {pedido.author}
+            </p>
+          </div>
+
+          <Link className="button secondary" to={'/app/pedidos/' + pedido.id}>
+            Ver e votar<span className="sr-only"> {pedido.code}</span>
+          </Link>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 /** US1 e US6: recolhe os dados, apresenta semelhantes durante a escrita e envia a operação de submissão ou edição. */
 export function RequestForm({ edit = false }: { edit?: boolean }) {
   const { db, user, act } = useApp();
   const { id } = useParams();
   const navigate = useNavigate();
   const original = db.requests.find((pedido) => pedido.id === id);
+
   // Guarda a versão que foi aberta; uma edição feita entretanto não deve ser sobrescrita.
   const [expectedVersion] = useState((original?.versions.length || 0) + 1);
 
@@ -79,6 +119,20 @@ export function RequestForm({ edit = false }: { edit?: boolean }) {
     if (result.ok) navigate('/app/pedidos/' + result.result);
   }
 
+  function getSubmitLabel() {
+    if (busy) return 'A guardar…';
+
+    if (edit) {
+      if (original?.status === 'Devolvido') return 'Guardar e reenviar';
+
+      return 'Guardar alterações';
+    }
+
+    if (matches.length > 0) return 'Continuar e submeter pedido';
+
+    return 'Submeter pedido';
+  }
+
   const teamEdit = user?.role === 'manager' && original?.status === 'Em triagem';
 
   const ownEdit =
@@ -86,7 +140,11 @@ export function RequestForm({ edit = false }: { edit?: boolean }) {
     original?.submittedBy === user.id &&
     editable.includes(original.status);
 
-  if (!user || (!edit && user.role !== 'customer') || (edit && !teamEdit && !ownEdit)) {
+  const isUnauthenticated = !user;
+  const cannotSubmit = !edit && user?.role !== 'customer';
+  const cannotEdit = edit && !teamEdit && !ownEdit;
+
+  if (isUnauthenticated || cannotSubmit || cannotEdit) {
     return (
       <>
         <Heading title="Edição indisponível" />
@@ -128,7 +186,7 @@ export function RequestForm({ edit = false }: { edit?: boolean }) {
             label="Título *"
             value={input.title}
             onChange={(v) => alterarCampo('title', v)}
-            maxLength={100}
+            maxLength={MAX_TITLE_LENGTH}
             required
             disabled={busy}
           />
@@ -142,53 +200,11 @@ export function RequestForm({ edit = false }: { edit?: boolean }) {
           />
         </Card>
 
-        {matches.length > 0 && (
-          <section
-            className="notice similar-live"
-            aria-label="Pedidos semelhantes"
-            aria-live="polite"
-          >
-            <h2>
-              Encontrámos {matches.length}{' '}
-              {matches.length === 1 ? 'pedido semelhante' : 'pedidos semelhantes'}
-            </h2>
-
-            <p>
-              Se algum corresponder à sua necessidade, consulte-o e vote nele. Assim evita pedidos
-              duplicados.
-            </p>
-
-            {matches.map((pedido) => (
-              <article className="similar-request" key={pedido.id}>
-                <div>
-                  <h3>
-                    {pedido.code} · {pedido.title}
-                  </h3>
-                  <p>
-                    <Badge status={pedido.status} /> {pedido.voteOffset + pedido.votes.length} votos
-                    · {pedido.author}
-                  </p>
-                </div>
-
-                <Link className="button secondary" to={'/app/pedidos/' + pedido.id}>
-                  Ver e votar<span className="sr-only"> {pedido.code}</span>
-                </Link>
-              </article>
-            ))}
-          </section>
-        )}
+        <SimilarRequests matches={matches} />
 
         <Actions>
           <Button type="submit" disabled={busy}>
-            {busy
-              ? 'A guardar…'
-              : edit
-                ? original?.status === 'Devolvido'
-                  ? 'Guardar e reenviar'
-                  : 'Guardar alterações'
-                : matches.length
-                  ? 'Continuar e submeter pedido'
-                  : 'Submeter pedido'}
+            {getSubmitLabel()}
           </Button>
 
           <Link className="button secondary" to={edit ? '/app/pedidos/' + id : '/app'}>

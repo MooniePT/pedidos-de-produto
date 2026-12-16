@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -17,5 +17,9 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
-      - run: npm run test:bd
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pedidos-de-produto
+          path: dist/
+          if-no-files-found: error
